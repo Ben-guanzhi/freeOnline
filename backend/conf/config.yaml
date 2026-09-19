@@ -1,0 +1,52 @@
+server:
+    port: 8080
+    mode: "debug"  # debug/release
+    enable_cors: true
+    rate_limit: 100  # 每秒最大请求数
+    timeout_seconds: 30
+
+jwt:
+    secret: "your_secure_jwt_secret_key_32_chars"
+    expire_hours: 24
+    issuer: "sql-generator"
+
+database:
+    sqlite:
+        path: "./data/users.db"
+        max_open_conns: 10
+        max_idle_conns: 5
+        conn_max_lifetime: 3600
+
+    mysql:
+        host: "localhost"
+        port: 3306
+        username: "root"
+        password: "your_password"
+        database: "test"
+        charset: "utf8mb4"
+        parse_time: true
+        loc: "Local"
+        max_open_conns: 20
+        max_idle_conns: 10
+        conn_max_lifetime: 3600
+
+security:
+    aes_key: "your_32_byte_aes_key_here"
+    aes_iv: "your_16_byte_iv_here"
+    sql_injection_check: true
+    allowed_sql_operations: ["SELECT", "SHOW", "DESCRIBE", "EXPLAIN"]
+    max_query_rows: 1000
+    allow_drop_table: false
+    allow_delete: false
+
+logging:
+    level: "info"  # debug/info/warn/error
+    format: "json"  # json/text
+    output: "./logs/app.log"
+    max_size_mb: 100
+    max_backups: 7
+    max_age_days: 30
+
+crypto:
+    bcrypt_cost: 12
+    token_length: 32
