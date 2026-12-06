@@ -30,6 +30,16 @@ type ReportRepository struct {
 // the same id and the second MySQL insert failed on the primary key.
 var lastDataSourceID atomic.Int64
 
+// lastReportID is the report-side counterpart (F2.1), kept separate so the two
+// id spaces do not interfere with each other's monotonicity. It is seeded well
+// above the fixed demo ids ("1"/"2") so a fresh repository cannot collide with
+// them, and stays 19-digit like the previous unix-nano ids.
+var lastReportID atomic.Int64
+
+func nextReportID() string {
+	return strconv.FormatInt(lastReportID.Add(1)+999999999000000000, 10)
+}
+
 // NewReportRepository 创建报表数据仓库实例
 func NewReportRepository() *ReportRepository {
 	cfg := config.GetConfig()
@@ -314,7 +324,7 @@ func (r *ReportRepository) getByIDFromMemory(id string) (*models.Report, bool) {
 
 // Create 创建报表
 func (r *ReportRepository) Create(report *models.Report) {
-	report.ID = strconv.FormatInt(time.Now().UnixNano(), 10)
+	report.ID = nextReportID()
 	report.CreatedAt = time.Now()
 	report.UpdatedAt = time.Now()
 

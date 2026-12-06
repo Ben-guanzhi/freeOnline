@@ -48,24 +48,25 @@ func TestMemoryReportCreateAssignIDAndPersists(t *testing.T) {
 	}
 }
 
-func TestMemoryReportCreateIDCollisionStillExists(t *testing.T) {
-	// Known defect (same root cause as data sources before F1.1): report IDs
-	// still come from time.Now().UnixNano(), so two rapid creates can share an
-	// id. In memory mode both entries are appended (GetByID then returns the
-	// first), but on the MySQL path the second insert fails on the primary key
-	// and is only logged. F1.1 fixed data-source IDs; report IDs remain a
-	// documented defect for a future slice. This test records the current
-	// memory-mode shape: both creates are stored even with colliding ids.
+// F2.1: report IDs must be collision-free, like data-source IDs after F1.1.
+func TestMemoryReportCreateAssignsDistinctIDs(t *testing.T) {
 	repo := NewInMemoryReportRepository()
 	a := sampleReport("A", "A")
 	b := sampleReport("B", "B")
 	repo.Create(a)
 	repo.Create(b)
-	if a.ID == b.ID {
-		t.Logf("two rapid report creates share id %q (known UnixNano collision)", a.ID)
+	if a.ID == "" || b.ID == "" {
+		t.Fatal("ids were not assigned")
 	}
-	if all := repo.GetAll(); len(all) != 4 {
-		t.Fatalf("reports after two creates = %d, want 4 (2 seed + 2 new)", len(all))
+	if a.ID == b.ID {
+		t.Fatalf("two rapid report creates share the same id %q", a.ID)
+	}
+	// Both entries are retrievable by their distinct ids.
+	if _, ok := repo.GetByID(a.ID); !ok {
+		t.Fatal("first report not found by its id")
+	}
+	if _, ok := repo.GetByID(b.ID); !ok {
+		t.Fatal("second report not found by its id")
 	}
 }
 
