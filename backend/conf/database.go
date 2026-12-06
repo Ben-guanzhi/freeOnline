@@ -59,7 +59,7 @@ func GetDatabaseConnection(cfg *Config, dbType string) (*sql.DB, error) {
 		return db, nil
 	case "oracle":
 		dsn := GetOracleDSN(cfg)
-		db, err := sql.Open("ora", dsn)
+		db, err := sql.Open("oracle", dsn)
 		if err != nil {
 			return nil, err
 		}

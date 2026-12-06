@@ -79,21 +79,16 @@ func TestGetDatabaseConnectionLazyForRemoteTypes(t *testing.T) {
 	}
 }
 
-// KNOWN ISSUE (discovered by these tests, intentionally not fixed in F1):
-// conf/database.go calls sql.Open("ora", ...) but go-ora v2 registers its
-// driver as "oracle", so the oracle branch fails at Open with
-// `unknown driver "ora"` - the Oracle path has never been usable. Pinned as
-// fact; a future slice must align the driver name.
-func TestGetDatabaseConnectionOracleOpenFailsOnDriverName(t *testing.T) {
+// F1.1: the oracle branch must use the driver name go-ora v2 actually
+// registers ("oracle", not "ora"). sql.Open is lazy, so this only asserts
+// that the driver resolves and a handle is produced.
+func TestGetDatabaseConnectionOracleOpens(t *testing.T) {
 	cfg := testConfig()
 	db, err := GetDatabaseConnection(cfg, "oracle")
-	if err == nil {
-		db.Close()
-		t.Fatal("the oracle branch unexpectedly opened; the known issue may be fixed - update this test")
+	if err != nil {
+		t.Fatalf("oracle open: %v", err)
 	}
-	if !strings.Contains(err.Error(), `unknown driver "ora"`) {
-		t.Fatalf("error = %v, want the unknown-driver message", err)
-	}
+	db.Close()
 }
 
 // The type matching is case-insensitive.

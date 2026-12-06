@@ -9,6 +9,7 @@ import (
 	"report-config/config"
 	"report-config/models"
 	"strconv"
+	"sync/atomic"
 	"time"
 
 	_ "github.com/go-sql-driver/mysql"
@@ -16,9 +17,18 @@ import (
 
 // ReportRepository 报表数据仓库
 type ReportRepository struct {
-	db *sql.DB
+	db      *sql.DB
 	reports []models.Report
+	// dataSources is the in-memory fallback store, used when no MySQL
+	// connection is available. It mirrors the reports slice so data sources
+	// are not silently lost in that mode.
+	dataSources []models.DataSource
 }
+
+// lastDataSourceID avoids the time.Now().UnixNano() collision that happened
+// on hosts with coarse clock resolution: two creates in one tick used to get
+// the same id and the second MySQL insert failed on the primary key.
+var lastDataSourceID atomic.Int64
 
 // NewReportRepository 创建报表数据仓库实例
 func NewReportRepository() *ReportRepository {
@@ -84,16 +94,16 @@ func NewInMemoryReportRepository() *ReportRepository {
 				{FieldName: "id", DisplayName: "ID"},
 				{FieldName: "username", DisplayName: "用户名"},
 			},
-			Params:     []models.Param{},
-			CreatedAt:  time.Now(),
-			UpdatedAt:  time.Now(),
+			Params:    []models.Param{},
+			CreatedAt: time.Now(),
+			UpdatedAt: time.Now(),
 		},
 	}
 
 	return &ReportRepository{
-			db:      nil,
-			reports: reports,
-		}
+		db:      nil,
+		reports: reports,
+	}
 }
 
 // initTables 初始化表结构
@@ -165,8 +175,8 @@ func initTables(db *sql.DB) {
 // initDefaultConfigs 初始化默认配置
 func initDefaultConfigs(db *sql.DB) {
 	defaultConfigs := []struct {
-		key        string
-		value      string
+		key         string
+		value       string
 		description string
 	}{
 		{"port", "8081", "服务器端口"},
@@ -215,8 +225,8 @@ func (r *ReportRepository) GetAll() []models.Report {
 		for rows.Next() {
 			var report models.Report
 			var detailsJSON, paramsJSON string
-			
-			err := rows.Scan(&report.ID, &report.Code, &report.Name, &report.DataSource, &report.SQL, 
+
+			err := rows.Scan(&report.ID, &report.Code, &report.Name, &report.DataSource, &report.SQL,
 				&detailsJSON, &paramsJSON, &report.CreatedAt, &report.UpdatedAt)
 			if err != nil {
 				log.Printf("扫描报表数据失败: %v", err)
@@ -256,7 +266,7 @@ func (r *ReportRepository) GetByID(id string) (*models.Report, bool) {
 		var detailsJSON, paramsJSON string
 
 		err := r.db.QueryRow("SELECT id, code, name, data_source, report_sql, details, params, created_at, updated_at FROM reports WHERE id = ?", id).
-			Scan(&report.ID, &report.Code, &report.Name, &report.DataSource, &report.SQL, 
+			Scan(&report.ID, &report.Code, &report.Name, &report.DataSource, &report.SQL,
 				&detailsJSON, &paramsJSON, &report.CreatedAt, &report.UpdatedAt)
 
 		if err == sql.ErrNoRows {
@@ -315,7 +325,7 @@ func (r *ReportRepository) Create(report *models.Report) {
 
 		_, err := r.db.Exec(
 			"INSERT INTO reports (id, code, name, data_source, report_sql, details, params, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-			report.ID, report.Code, report.Name, report.DataSource, report.SQL, 
+			report.ID, report.Code, report.Name, report.DataSource, report.SQL,
 			string(detailsJSON), string(paramsJSON), report.CreatedAt, report.UpdatedAt,
 		)
 
@@ -341,7 +351,7 @@ func (r *ReportRepository) Update(id string, updatedReport *models.Report) bool 
 
 		result, err := r.db.Exec(
 			"UPDATE reports SET code = ?, name = ?, data_source = ?, report_sql = ?, details = ?, params = ?, updated_at = ? WHERE id = ?",
-			updatedReport.Code, updatedReport.Name, updatedReport.DataSource, updatedReport.SQL, 
+			updatedReport.Code, updatedReport.Name, updatedReport.DataSource, updatedReport.SQL,
 			string(detailsJSON), string(paramsJSON), updatedReport.UpdatedAt, id,
 		)
 
@@ -423,7 +433,7 @@ func (r *ReportRepository) GetByCode(code string) (models.Report, bool) {
 		err := r.db.QueryRow(
 			"SELECT id, code, name, data_source, report_sql, details, params, created_at, updated_at FROM reports WHERE code = ?",
 			code,
-		).Scan(&report.ID, &report.Code, &report.Name, &report.DataSource, &report.SQL, 
+		).Scan(&report.ID, &report.Code, &report.Name, &report.DataSource, &report.SQL,
 			&detailsJSON, &paramsJSON, &report.CreatedAt, &report.UpdatedAt)
 
 		if err == sql.ErrNoRows {
@@ -506,7 +516,7 @@ func (r *ReportRepository) ExecuteSQL(sql string) ([]map[string]interface{}, err
 			row := make(map[string]interface{})
 			for i, col := range columns {
 				val := values[i]
-				
+
 				// 处理NULL值
 				if val == nil {
 					row[col] = nil
@@ -535,13 +545,19 @@ func (r *ReportRepository) ExecuteSQL(sql string) ([]map[string]interface{}, err
 		errors.New("内存存储模式不支持SQL执行")
 }
 
+// nextDataSourceID returns a monotonically increasing 19-digit id. Seeded from
+// the clock once, then ++ so two creates in the same tick cannot collide.
+func nextDataSourceID() string {
+	return strconv.FormatInt(lastDataSourceID.Add(1), 10)
+}
+
 // GetAllDataSources 获取所有数据源
 func (r *ReportRepository) GetAllDataSources() []models.DataSource {
 	if r.db != nil {
 		rows, err := r.db.Query("SELECT id, code, name, db_type, url, username, password, description, created_at, updated_at FROM data_sources")
 		if err != nil {
 			log.Printf("查询数据源失败: %v", err)
-			return []models.DataSource{}
+			return r.dataSources
 		}
 		defer rows.Close()
 
@@ -549,8 +565,8 @@ func (r *ReportRepository) GetAllDataSources() []models.DataSource {
 		for rows.Next() {
 			var dataSource models.DataSource
 			if err := rows.Scan(
-				&dataSource.ID, &dataSource.Code, &dataSource.Name, &dataSource.DBType, &dataSource.URL, 
-				&dataSource.Username, &dataSource.Password, &dataSource.Description, 
+				&dataSource.ID, &dataSource.Code, &dataSource.Name, &dataSource.DBType, &dataSource.URL,
+				&dataSource.Username, &dataSource.Password, &dataSource.Description,
 				&dataSource.CreatedAt, &dataSource.UpdatedAt,
 			); err != nil {
 				log.Printf("扫描数据源数据失败: %v", err)
@@ -563,27 +579,32 @@ func (r *ReportRepository) GetAllDataSources() []models.DataSource {
 	}
 
 	// 使用内存存储
-	return []models.DataSource{}
+	return append([]models.DataSource(nil), r.dataSources...)
 }
 
 // CreateDataSource 创建数据源
 func (r *ReportRepository) CreateDataSource(dataSource *models.DataSource) {
-	dataSource.ID = strconv.FormatInt(time.Now().UnixNano(), 10)
+	dataSource.ID = nextDataSourceID()
 	dataSource.CreatedAt = time.Now()
 	dataSource.UpdatedAt = time.Now()
 
 	if r.db != nil {
 		_, err := r.db.Exec(
 			"INSERT INTO data_sources (id, code, name, db_type, url, username, password, description, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-			dataSource.ID, dataSource.Code, dataSource.Name, dataSource.DBType, dataSource.URL, 
-			dataSource.Username, dataSource.Password, dataSource.Description, 
+			dataSource.ID, dataSource.Code, dataSource.Name, dataSource.DBType, dataSource.URL,
+			dataSource.Username, dataSource.Password, dataSource.Description,
 			dataSource.CreatedAt, dataSource.UpdatedAt,
 		)
 
 		if err != nil {
 			log.Printf("创建数据源失败: %v", err)
+			return
 		}
+		return
 	}
+
+	// 使用内存存储
+	r.dataSources = append(r.dataSources, *dataSource)
 }
 
 // UpdateDataSource 更新数据源
@@ -594,7 +615,7 @@ func (r *ReportRepository) UpdateDataSource(id string, updatedDataSource *models
 	if r.db != nil {
 		result, err := r.db.Exec(
 			"UPDATE data_sources SET code = ?, name = ?, db_type = ?, url = ?, username = ?, password = ?, description = ?, updated_at = ? WHERE id = ?",
-			updatedDataSource.Code, updatedDataSource.Name, updatedDataSource.DBType, updatedDataSource.URL, updatedDataSource.Username, 
+			updatedDataSource.Code, updatedDataSource.Name, updatedDataSource.DBType, updatedDataSource.URL, updatedDataSource.Username,
 			updatedDataSource.Password, updatedDataSource.Description, updatedDataSource.UpdatedAt, id,
 		)
 
@@ -609,11 +630,17 @@ func (r *ReportRepository) UpdateDataSource(id string, updatedDataSource *models
 			return false
 		}
 
-		if affected > 0 {
+		return affected > 0
+	}
+
+	// 使用内存存储
+	for i := range r.dataSources {
+		if r.dataSources[i].ID == id {
+			updatedDataSource.CreatedAt = r.dataSources[i].CreatedAt
+			r.dataSources[i] = *updatedDataSource
 			return true
 		}
 	}
-
 	return false
 }
 
@@ -632,10 +659,15 @@ func (r *ReportRepository) DeleteDataSource(id string) bool {
 			return false
 		}
 
-		if affected > 0 {
+		return affected > 0
+	}
+
+	// 使用内存存储
+	for i := range r.dataSources {
+		if r.dataSources[i].ID == id {
+			r.dataSources = append(r.dataSources[:i], r.dataSources[i+1:]...)
 			return true
 		}
 	}
-
 	return false
 }

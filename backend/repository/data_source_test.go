@@ -24,7 +24,7 @@ func TestMemoryGetAllDataSourcesStartsEmpty(t *testing.T) {
 	}
 }
 
-func TestMemoryCreateDataSourceAssignsIDButDoesNotStore(t *testing.T) {
+func TestMemoryCreateDataSourceStampsEntry(t *testing.T) {
 	repo := NewInMemoryReportRepository()
 	ds := &models.DataSource{
 		Code:     "mysql-prod",
@@ -37,26 +37,22 @@ func TestMemoryCreateDataSourceAssignsIDButDoesNotStore(t *testing.T) {
 
 	repo.CreateDataSource(ds)
 
-	// The entry is stamped...
 	if ds.ID == "" {
 		t.Fatal("CreateDataSource did not assign an id")
 	}
 	if ds.CreatedAt.IsZero() || ds.UpdatedAt.IsZero() {
 		t.Fatal("CreateDataSource did not set created_at/updated_at")
 	}
-
-	// ...but in memory mode the entry is dropped: the list stays empty.
-	if got := repo.GetAllDataSources(); len(got) != 0 {
-		t.Fatalf("memory mode silently lost the data source yet GetAllDataSources returned %d entries", len(got))
+	// The stamped entry is the one that gets stored.
+	stored := repo.GetAllDataSources()
+	if len(stored) != 1 || stored[0].ID != ds.ID {
+		t.Fatalf("stored entry = %+v, want the stamped id %q", stored, ds.ID)
 	}
 }
 
-// KNOWN ISSUE (discovered by these tests, intentionally not fixed in F1): ids
-// come from time.Now().UnixNano(). Windows clock resolution is coarser than
-// the gap between two consecutive calls, so rapid creates can share one id;
-// on the MySQL path the second insert then fails on the primary key and is
-// only logged. A future slice must switch to a collision-free id scheme.
-func TestMemoryCreateDataSourceAssignsUnixNanoIDs(t *testing.T) {
+// F1.1: ids must be collision-free even when two creates happen within one
+// clock tick. The old time.Now().UnixNano() scheme failed this on Windows.
+func TestMemoryCreateDataSourceAssignsDistinctIDs(t *testing.T) {
 	repo := NewInMemoryReportRepository()
 	first := &models.DataSource{Code: "a", Name: "A", DBType: "mysql"}
 	second := &models.DataSource{Code: "b", Name: "B", DBType: "mysql"}
@@ -65,24 +61,60 @@ func TestMemoryCreateDataSourceAssignsUnixNanoIDs(t *testing.T) {
 	if first.ID == "" || second.ID == "" {
 		t.Fatal("ids were not assigned")
 	}
-	// Both ids are 19-digit unix-nano stamps; that is the whole scheme.
-	for _, ds := range []*models.DataSource{first, second} {
-		if len(ds.ID) != 19 {
-			t.Errorf("id %q is not a 19-digit unix-nano stamp", ds.ID)
-		}
+	if first.ID == second.ID {
+		t.Fatalf("two creates shared the same id %q", first.ID)
 	}
 }
 
-func TestMemoryUpdateAndDeleteDataSourceReportFalse(t *testing.T) {
+// F1.1: memory mode must actually store data sources. Previously
+// CreateDataSource silently dropped them and GetAllDataSources always
+// returned an empty slice, so data sources were lost whenever MySQL was
+// unreachable and the repository fell back to memory.
+func TestMemoryCreateDataSourcePersists(t *testing.T) {
+	repo := NewInMemoryReportRepository()
+	ds := &models.DataSource{Code: "mysql-prod", Name: "生产 MySQL", DBType: "mysql"}
+	repo.CreateDataSource(ds)
+
+	got := repo.GetAllDataSources()
+	if len(got) != 1 {
+		t.Fatalf("data sources after create = %d, want 1", len(got))
+	}
+	if got[0].Code != "mysql-prod" || got[0].Name != "生产 MySQL" {
+		t.Fatalf("stored entry = %+v", got[0])
+	}
+}
+
+// F1.1: update/delete in memory mode now act on the stored entry (the old
+// code always reported false because nothing had been stored).
+func TestMemoryUpdateAndDeleteDataSource(t *testing.T) {
 	repo := NewInMemoryReportRepository()
 	ds := &models.DataSource{Code: "x", Name: "X", DBType: "mysql"}
 	repo.CreateDataSource(ds)
 
-	if repo.UpdateDataSource(ds.ID, &models.DataSource{Code: "y", Name: "Y", DBType: "mysql"}) {
-		t.Fatal("UpdateDataSource in memory mode returned true, want false (nothing is stored)")
+	updated := &models.DataSource{Code: "y", Name: "Y", DBType: "postgres"}
+	if !repo.UpdateDataSource(ds.ID, updated) {
+		t.Fatal("UpdateDataSource returned false for a stored entry")
 	}
-	if repo.DeleteDataSource(ds.ID) {
-		t.Fatal("DeleteDataSource in memory mode returned true, want false (nothing is stored)")
+	list := repo.GetAllDataSources()
+	if len(list) != 1 || list[0].Code != "y" || list[0].DBType != "postgres" {
+		t.Fatalf("entry after update = %+v", list)
+	}
+
+	if !repo.DeleteDataSource(ds.ID) {
+		t.Fatal("DeleteDataSource returned false for a stored entry")
+	}
+	if got := repo.GetAllDataSources(); len(got) != 0 {
+		t.Fatalf("data sources after delete = %d, want 0", len(got))
+	}
+}
+
+func TestMemoryDataSourceOperationsOnMissingID(t *testing.T) {
+	repo := NewInMemoryReportRepository()
+	if repo.UpdateDataSource("not-there", &models.DataSource{Code: "y"}) {
+		t.Fatal("update of a missing id must report false")
+	}
+	if repo.DeleteDataSource("not-there") {
+		t.Fatal("delete of a missing id must report false")
 	}
 }
 
