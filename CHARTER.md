@@ -89,6 +89,20 @@ freeOnline **不是空目录**——它是一个可构建的完整 Web 应用：
   2. Oracle 分支 `sql.Open("ora")` 驱动名错误（go-ora v2 注册名是 `"oracle"`），Open 即失败——Oracle 路径从未可用。
 - 未做：前端 9 条 npm 漏洞修复（F2 前置）、go 1.25.0 升级（待排期）。
 
+### 后续进度（2026-12-06，均已提交）
+
+| 提交 | 内容 |
+|---|---|
+| `11d4cbe` | **F1.1**：修复 F1 发现的两个缺陷——Oracle 驱动名 `ora`→`oracle`；内存模式数据源持久化 + 原子 ID（不再碰撞）。测试先行，red→green，含 race 验证 |
+| `eeefb96` | 前端依赖修复：`npm audit fix` 消除 9 条漏洞（8 high），build 仍绿 |
+| `e1a1a1d` | go 指令 1.26.10（tidy 自动提的）→ **1.27.0** + `toolchain go1.27.4`，对齐 CI 矩阵；build/vet/test/race/govulncheck 全绿 |
+| `84f70a5` | **F2**：报表 CRUD 特征测试 7 个（内存模式），锁定既有行为 |
+
+**仍存在的已知缺陷**（记录，未修，留待后续切片）：
+- 报表 ID 仍用 `time.Now().UnixNano()`——F1.1 只修了数据源 ID，未修报表 ID。
+  两个快速创建的报表可能共用一个 ID：内存模式两条都存、`GetByID` 返回第一条；
+  MySQL 模式第二条 INSERT 撞主键、仅记日志。**留作 F2.1**。
+
 ## 8. 需要批准的决策点
 
 1. 章程本文是否批准（批准后 F1 才开始）。
