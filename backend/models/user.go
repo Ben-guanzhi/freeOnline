@@ -30,11 +30,11 @@ type Role struct {
 
 // Permission 权限模型
 type Permission struct {
-	ID          string    `json:"id"`
+	ID             string    `json:"id"`
 	PermissionName string    `json:"permissionName"`
-	Description string    `json:"description"`
-	CreatedAt   time.Time `json:"createdAt"`
-	UpdatedAt   time.Time `json:"updatedAt"`
+	Description    string    `json:"description"`
+	CreatedAt      time.Time `json:"createdAt"`
+	UpdatedAt      time.Time `json:"updatedAt"`
 }
 
 // RolePermission 角色权限关联模型

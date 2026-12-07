@@ -15,10 +15,10 @@ type ValidationResult struct {
 
 // ExecutionResult SQL执行结果
 type ExecutionResult struct {
-	Code    int                    `json:"code"`
-	Columns []string               `json:"columns"`
+	Code    int                      `json:"code"`
+	Columns []string                 `json:"columns"`
 	Data    []map[string]interface{} `json:"data"`
-	Error   string                 `json:"error"`
+	Error   string                   `json:"error"`
 }
 
 // TableInfo 表信息

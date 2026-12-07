@@ -7,7 +7,7 @@ import (
 )
 
 // SQLParser SQL解析器
-type SQLParser struct {}
+type SQLParser struct{}
 
 // NewSQLParser 创建SQL解析器实例
 func NewSQLParser() *SQLParser {

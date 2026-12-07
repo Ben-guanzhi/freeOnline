@@ -28,10 +28,10 @@ func main() {
 
 	// 初始化依赖
 	repo := repository.NewReportRepository()
-	
+
 	// 初始化配置服务（如果数据库连接成功）
 	repo.InitConfigService(cfg)
-	
+
 	// 强制使用原始端口，避免端口冲突
 	cfg.Port = originalPort
 

@@ -49,11 +49,11 @@ func (c *ReportController) GetReports(ctx *gin.Context) {
 	var result []map[string]interface{}
 	for _, report := range reports {
 		result = append(result, map[string]interface{}{
-			"id":          report.ID,
-			"reportName":  report.Name,
-			"reportCode":  report.Code,
-			"dsName":      report.DataSource,
-			"createTime":  report.CreatedAt,
+			"id":         report.ID,
+			"reportName": report.Name,
+			"reportCode": report.Code,
+			"dsName":     report.DataSource,
+			"createTime": report.CreatedAt,
 		})
 	}
 
@@ -177,7 +177,7 @@ func (c *ReportController) ParseSql(ctx *gin.Context) {
 	parser := utils.NewSQLParser()
 	fields := parser.ParseSQLFields(req.SQL)
 	params := parser.ParseSQLParams(req.SQL)
-	
+
 	ctx.JSON(http.StatusOK, gin.H{
 		"fields": fields,
 		"params": params,
@@ -207,13 +207,13 @@ func (c *ReportController) TestSql(ctx *gin.Context) {
 
 	// 使用新的SQL解析器处理参数绑定
 	parser := utils.NewSQLParser()
-	
+
 	// 转换参数类型
 	params := make(map[string]interface{})
 	for k, v := range req.Params {
 		params[k] = v
 	}
-	
+
 	// 处理SQL参数
 	processedSQL := parser.ProcessSQLWithParams(req.SQL, params)
 	log.Printf("处理后的SQL: %s", processedSQL)
@@ -222,7 +222,7 @@ func (c *ReportController) TestSql(ctx *gin.Context) {
 	// 为了演示，返回模拟数据
 	ctx.JSON(http.StatusOK, gin.H{
 		"success": true,
-		"data":    []map[string]interface{}{{
+		"data": []map[string]interface{}{{
 			"id":   1,
 			"name": "测试数据",
 		}},
@@ -271,7 +271,7 @@ func (c *ReportController) PreviewReport(ctx *gin.Context) {
 	// 返回查询结果
 	ctx.JSON(http.StatusOK, gin.H{
 		"success": true,
-		"data": data,
+		"data":    data,
 	})
 }
 

@@ -38,10 +38,10 @@ type JWTConfig struct {
 }
 
 type DatabaseConf struct {
-	SQLite   SQLiteConfig   `yaml:"sqlite" mapstructure:"sqlite"`
-	MySQL    MySQLConfig    `yaml:"mysql" mapstructure:"mysql"`
-	Oracle   OracleConfig   `yaml:"oracle" mapstructure:"oracle"`
-	Postgres PostgresConfig `yaml:"postgres" mapstructure:"postgres"`
+	SQLite    SQLiteConfig    `yaml:"sqlite" mapstructure:"sqlite"`
+	MySQL     MySQLConfig     `yaml:"mysql" mapstructure:"mysql"`
+	Oracle    OracleConfig    `yaml:"oracle" mapstructure:"oracle"`
+	Postgres  PostgresConfig  `yaml:"postgres" mapstructure:"postgres"`
 	SQLServer SQLServerConfig `yaml:"sqlserver" mapstructure:"sqlserver"`
 }
 

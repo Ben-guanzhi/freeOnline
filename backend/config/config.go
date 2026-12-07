@@ -11,13 +11,13 @@ import (
 
 // Config 应用配置
 type Config struct {
-	Port int
-	CORSOrigins []string
-	DBHost string
-	DBPort int
-	DBUser string
-	DBPassword string
-	DBName string
+	Port          int
+	CORSOrigins   []string
+	DBHost        string
+	DBPort        int
+	DBUser        string
+	DBPassword    string
+	DBName        string
 	configService *services.ConfigService
 }
 
@@ -38,13 +38,13 @@ func LoadConfig() *Config {
 	}
 
 	return &Config{
-		Port: port,
+		Port:        port,
 		CORSOrigins: []string{"http://localhost:3000", "http://localhost:3001", "http://localhost:3003"},
-		DBHost: getEnv("DB_HOST", "localhost"),
-		DBPort: dbPort,
-		DBUser: getEnv("DB_USER", "admin"),
-		DBPassword: getEnv("DB_PASSWORD", "#admin2026."),
-		DBName: getEnv("DB_NAME", "report_config"),
+		DBHost:      getEnv("DB_HOST", "localhost"),
+		DBPort:      dbPort,
+		DBUser:      getEnv("DB_USER", "admin"),
+		DBPassword:  getEnv("DB_PASSWORD", "#admin2026."),
+		DBName:      getEnv("DB_NAME", "report_config"),
 	}
 }
 
